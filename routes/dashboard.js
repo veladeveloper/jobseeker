@@ -83,7 +83,7 @@ router.get('/', requireDb, requireAuth, async (req, res, next) => {
     ]);
 
     const trackTemplates = {};
-    const senderName = (process.env.SENDER_NAME || 'Job Applicant').trim();
+    const senderName = (process.env.SENDER_NAME || 'Anshul Saini').trim();
     for (const t of tracks) {
       trackTemplates[t.slug] = {
         name: t.name,

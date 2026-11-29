@@ -235,3 +235,24 @@ test('HTTP server responds cleanly on /api/health, /, and /api/cron/fetch withou
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('getMailProviderStatus detects appscript provider when configured', () => {
+  const { getMailProviderStatus } = require('../services/mailService');
+  const prevProvider = process.env.EMAIL_PROVIDER;
+  const prevUrl = process.env.APPS_SCRIPT_URL;
+  const prevSecret = process.env.APPS_SCRIPT_SECRET;
+
+  process.env.EMAIL_PROVIDER = 'appscript';
+  process.env.APPS_SCRIPT_URL = 'https://script.google.com/macros/s/demo/exec';
+  process.env.APPS_SCRIPT_SECRET = 'secret123';
+
+  try {
+    const status = getMailProviderStatus();
+    assert.equal(status.provider, 'appscript');
+    assert.equal(status.configured, true);
+  } finally {
+    process.env.EMAIL_PROVIDER = prevProvider || 'none';
+    process.env.APPS_SCRIPT_URL = prevUrl || '';
+    process.env.APPS_SCRIPT_SECRET = prevSecret || '';
+  }
+});

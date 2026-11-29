@@ -113,7 +113,7 @@ router.post('/jobs/:id/approve', requireDb, requireAuth, async (req, res, next) 
       return res.status(404).json({ ok: false, message: 'Track configuration missing.' });
     }
 
-    const senderName = (process.env.SENDER_NAME || 'Job Applicant').trim();
+    const senderName = (process.env.SENDER_NAME || 'Anshul Saini').trim();
     const subject = String(req.body.subject || track.emailSubject || 'Job Application').trim();
     const body = interpolateBody(req.body.body || track.emailBody || '', senderName);
 

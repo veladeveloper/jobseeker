@@ -313,6 +313,29 @@
                 </div>
               <% } %>
 
+              <% if (job.status === 'pending') {
+                const tpl = (trackTemplates && trackTemplates[job.track]) || { emailSubject: '', emailBody: '' };
+              %>
+                <details class="email-preview-details">
+                  <summary>Preview / Customize Email Subject &amp; Body (Optional)</summary>
+                  <div class="email-preview-inner">
+                    <div class="form-group" style="margin-bottom: 10px;">
+                      <label class="form-label" for="subject-<%= job._id %>">Subject</label>
+                      <input
+                        id="subject-<%= job._id %>"
+                        type="text"
+                        class="form-control"
+                        value="<%= tpl.emailSubject %>"
+                      />
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label class="form-label" for="body-<%= job._id %>">Email Body</label>
+                      <textarea id="body-<%= job._id %>" class="form-control" rows="7"><%= tpl.emailBody %></textarea>
+                    </div>
+                  </div>
+                </details>
+              <% } %>
+
               <div class="alert alert-warning mail-fallback-hint" hidden style="padding: 8px 12px; margin-bottom: 10px;">
                 Auto-send API set nahi hai — niche <strong>Gmail Web</strong> par click karke send karo aur phir <strong>Mark Sent</strong> daba do.
               </div>

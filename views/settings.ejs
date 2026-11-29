@@ -66,6 +66,43 @@
         </div>
       </div>
 
+      <!-- Gmail Apps Script Setup Card -->
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+          <div>
+            <h2 style="margin: 0; font-size: 18px;">1-Click Gmail Send Setup (Google Apps Script — Free &amp; Render Compatible)</h2>
+            <div style="font-size: 13px; color: var(--text-muted);">
+              Render Free Tier SMTP block karta hai, isliye <strong>script.google.com</strong> par ye code deploy karke Render Env mein <code>EMAIL_PROVIDER=appscript</code>, <code>APPS_SCRIPT_URL</code>, aur <code>APPS_SCRIPT_SECRET</code> paste karein (100 emails/day free directly from your Gmail!).
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline" data-copy-target="appsScriptCode">Copy Apps Script</button>
+        </div>
+        <textarea id="appsScriptCode" class="form-control mono" rows="10" readonly>const SCRIPT_SECRET = 'CHANGE_THIS_TO_YOUR_APPS_SCRIPT_SECRET';
+
+function doPost(e) {
+  try {
+    const data = JSON.parse(e.postData.contents || '{}');
+    if (data.secret !== SCRIPT_SECRET) {
+      return ContentService.createTextOutput(JSON.stringify({ ok: false, message: 'Unauthorized' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    const options = { name: data.senderName || 'Anshul Saini' };
+    if (data.attachmentBase64) {
+      const bytes = Utilities.base64Decode(data.attachmentBase64);
+      options.attachments = [Utilities.newBlob(bytes, data.attachmentMime || 'application/pdf', data.attachmentName || 'resume.pdf')];
+    }
+    GmailApp.sendEmail(data.to, data.subject, data.body, options);
+    return ContentService.createTextOutput(JSON.stringify({
+      ok: true,
+      remainingQuota: MailApp.getRemainingDailyQuota()
+    })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, message: err.message }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}</textarea>
+      </div>
+
       <!-- Track Config Forms -->
       <div class="grid-2">
         <% for (const track of tracks) { %>

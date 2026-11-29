@@ -161,8 +161,12 @@
 
     const emailInput = document.getElementById(`email-${jobId}`);
     const phoneInput = document.getElementById(`phone-${jobId}`);
+    const subjectInput = document.getElementById(`subject-${jobId}`);
+    const bodyInput = document.getElementById(`body-${jobId}`);
     const primaryEmail = emailInput ? emailInput.value.trim() : '';
     const primaryPhone = phoneInput ? phoneInput.value.trim() : '';
+    const subject = subjectInput ? subjectInput.value.trim() : undefined;
+    const customBody = bodyInput ? bodyInput.value : undefined;
 
     if (action === 'delete' && !window.confirm('Is post ko MongoDB se delete karna hai?')) {
       return;
@@ -175,7 +179,11 @@
     try {
       let url = `/api/jobs/${jobId}/${action}`;
       let method = 'POST';
-      let body = JSON.stringify({ primaryEmail, primaryPhone });
+      let body = JSON.stringify({
+        primaryEmail,
+        primaryPhone,
+        ...(action === 'approve' ? { subject, body: customBody } : {}),
+      });
 
       if (action === 'save-contact') {
         url = `/api/jobs/${jobId}`;

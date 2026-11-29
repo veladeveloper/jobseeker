@@ -11,7 +11,21 @@ function getProviderName() {
 
 function getMailProviderStatus() {
   const provider = getProviderName();
-  const senderName = (process.env.SENDER_NAME || 'Job Applicant').trim();
+  const senderName = (process.env.SENDER_NAME || 'Anshul Saini').trim();
+
+  if (provider === 'appscript') {
+    const missing = ['APPS_SCRIPT_URL', 'APPS_SCRIPT_SECRET'].filter(
+      (key) => !(process.env[key] || '').trim()
+    );
+    return {
+      provider: 'appscript',
+      configured: missing.length === 0,
+      senderEmail: (process.env.GMAIL_USER || '').trim(),
+      senderName,
+      missing,
+      label: 'Google Apps Script (Gmail HTTPS)',
+    };
+  }
 
   if (provider === 'gmail') {
     const missing = ['GMAIL_USER', 'GMAIL_CLIENT_ID', 'GMAIL_CLIENT_SECRET', 'GMAIL_REFRESH_TOKEN'].filter(
@@ -167,9 +181,55 @@ async function sendViaGmailApi({ to, subject, body, attachment, status }) {
   };
 }
 
+async function sendViaAppsScript({ to, subject, body, attachment, status }) {
+  const scriptUrl = process.env.APPS_SCRIPT_URL.trim();
+  const payload = {
+    secret: process.env.APPS_SCRIPT_SECRET.trim(),
+    to,
+    subject,
+    body,
+    senderName: status.senderName,
+  };
+
+  if (attachment && attachment.data && attachment.data.length > 0) {
+    payload.attachmentName = attachment.filename || 'resume.pdf';
+    payload.attachmentMime = attachment.contentType || 'application/pdf';
+    payload.attachmentBase64 = Buffer.from(attachment.data).toString('base64');
+  }
+
+  const res = await fetch(scriptUrl, {
+    method: 'POST',
+    redirect: 'follow',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(20000),
+  });
+
+  const text = await res.text();
+  let data = {};
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(`Apps Script returned non-JSON (${res.status}): ${text.slice(0, 180)}`);
+  }
+
+  if (!res.ok || !data.ok) {
+    throw new Error(`Apps Script error: ${data.message || res.status}`);
+  }
+
+  return {
+    provider: 'appscript',
+    messageId: `quota_left_${data.remainingQuota ?? 'unknown'}`,
+  };
+}
+
 async function sendViaBrevoApi({ to, subject, body, attachment, status }) {
   const payload = {
     sender: {
+      name: status.senderName,
+      email: status.senderEmail,
+    },
+    replyTo: {
       name: status.senderName,
       email: status.senderEmail,
     },
@@ -215,6 +275,10 @@ async function sendApplicationEmail({ to, subject, body, attachment }) {
     throw new MailNotConfiguredError(
       `Email provider "${status.provider}" is not configured (missing: ${status.missing.join(', ')}).`
     );
+  }
+
+  if (status.provider === 'appscript') {
+    return sendViaAppsScript({ to, subject, body, attachment, status });
   }
 
   if (status.provider === 'gmail') {
