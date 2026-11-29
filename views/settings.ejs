@@ -1,0 +1,202 @@
+<%- include('partials/head', { title: 'Queries & Cron Settings' }) %>
+
+<div class="app-shell">
+  <%- include('partials/sidebar', { activePage, stats, currentUser }) %>
+
+  <main class="main-area">
+    <header class="mobile-topbar">
+      <div style="font-weight: 800;">JobHunter</div>
+      <button type="button" class="btn btn-sm btn-ghost-dark" id="mobileMenuBtn">Menu</button>
+    </header>
+
+    <div class="page-content">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Queries, Templates &amp; Cron Setup</h1>
+          <p class="page-subtitle">
+            External cron (cron-job.org) URL copy karein aur Java / PHP Laravel queries customize karein.
+          </p>
+        </div>
+      </div>
+
+      <% if (notice) { %>
+        <div class="alert alert-success"><%= notice %></div>
+      <% } %>
+      <% if (error) { %>
+        <div class="alert alert-danger"><%= error %></div>
+      <% } %>
+
+      <!-- Cron + API Status Card -->
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+          <div>
+            <h2 style="margin: 0; font-size: 18px;">External Cron URL (cron-job.org)</h2>
+            <div style="font-size: 13px; color: var(--text-muted);">
+              Is URL par daily GET request lagane se Render wake up hokar dono tracks ki LinkedIn posts MongoDB mein save karega.
+            </div>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <span class="badge <%= serperConfigured ? 'badge-success' : 'badge-danger' %>">
+              Serper API: <%= serperConfigured ? 'Configured' : 'Missing' %>
+            </span>
+            <span class="badge <%= mailStatus.configured ? 'badge-success' : 'badge-warning' %>">
+              Mail: <%= mailStatus.label %>
+            </span>
+          </div>
+        </div>
+
+        <div class="input-action-row" style="margin-bottom: 14px;">
+          <input type="text" id="cronUrlInput" class="form-control mono" value="<%= cronUrl %>" readonly />
+          <% if (cronConfigured) { %>
+            <button type="button" class="btn btn-primary" data-copy-target="cronUrlInput">Copy Fetch Cron URL</button>
+          <% } %>
+        </div>
+
+        <div style="border-top: 1px solid var(--border); padding-top: 14px;">
+          <div style="font-weight: 700; font-size: 14px; margin-bottom: 4px;">
+            Keep-Alive URL (Render 15-Min Sleep Rokne ke Liye)
+          </div>
+          <div style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 8px;">
+            UptimeRobot ya cron-job.org par is URL ko har <strong>5–10 minute</strong> mein ping karein (is se Serper API credits kharch nahi hote).
+          </div>
+          <div class="input-action-row">
+            <input type="text" id="keepAliveUrlInput" class="form-control mono" value="<%= keepAliveUrl %>" readonly />
+            <button type="button" class="btn btn-outline" data-copy-target="keepAliveUrlInput">Copy Keep-Alive URL</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Track Config Forms -->
+      <div class="grid-2">
+        <% for (const track of tracks) { %>
+          <div class="card">
+            <form method="POST" action="/settings/<%= track.slug %>">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+                <span class="badge <%= track.slug === 'laravel' ? 'badge-laravel' : 'badge-java' %>">
+                  <%= track.name %>
+                </span>
+                <label style="font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                  <input type="checkbox" name="trackEnabled" <%= track.enabled ? 'checked' : '' %> />
+                  Active in Cron
+                </label>
+              </div>
+
+              <div class="grid-2" style="gap: 10px;">
+                <div class="form-group">
+                  <label class="form-label">Time Filter</label>
+                  <select name="timeRange" class="form-control">
+                    <option value="qdr:d" <%= track.timeRange === 'qdr:d' ? 'selected' : '' %>>Past 24 Hours (qdr:d)</option>
+                    <option value="qdr:w" <%= track.timeRange === 'qdr:w' ? 'selected' : '' %>>Past 1 Week (qdr:w)</option>
+                    <option value="qdr:m" <%= track.timeRange === 'qdr:m' ? 'selected' : '' %>>Past 1 Month (qdr:m)</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Country Code (gl)</label>
+                  <input type="text" name="countryCode" class="form-control" value="<%= track.countryCode %>" placeholder="in" />
+                </div>
+              </div>
+
+              <div style="font-weight: 700; font-size: 13px; margin: 6px 0 8px;">LinkedIn Google Search Queries</div>
+              <% for (let i = 0; i < track.queries.length; i += 1) { const q = track.queries[i]; %>
+                <div class="card" style="background: var(--surface-subtle); padding: 12px; margin-bottom: 10px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
+                    <input
+                      type="text"
+                      name="queryLabel"
+                      class="form-control"
+                      value="<%= q.label %>"
+                      placeholder="Query Label"
+                    />
+                    <label style="font-size: 12px; white-space: nowrap; display: flex; align-items: center; gap: 4px;">
+                      <input type="checkbox" name="queryEnabled" value="<%= i %>" <%= q.enabled ? 'checked' : '' %> />
+                      On
+                    </label>
+                  </div>
+                  <textarea name="queryText" class="form-control mono" rows="3"><%= q.query %></textarea>
+                </div>
+              <% } %>
+
+              <div class="card" style="background: var(--surface-subtle); padding: 12px; margin-bottom: 12px; border-style: dashed;">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
+                  <input
+                    type="text"
+                    name="queryLabel"
+                    class="form-control"
+                    placeholder="New query label (optional)"
+                  />
+                  <label style="font-size: 12px; white-space: nowrap; display: flex; align-items: center; gap: 4px;">
+                    <input type="checkbox" name="queryEnabled" value="<%= track.queries.length %>" checked />
+                    On
+                  </label>
+                </div>
+                <textarea name="queryText" class="form-control mono" rows="2" placeholder='Optional extra query, e.g. site:linkedin.com/posts "Laravel" "@gmail.com"'></textarea>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Default Email Subject</label>
+                <input type="text" name="emailSubject" class="form-control" value="<%= track.emailSubject %>" />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Default Email Body (<code>{{SENDER_NAME}}</code> allowed)</label>
+                <textarea name="emailBody" class="form-control" rows="6"><%= track.emailBody %></textarea>
+              </div>
+
+              <button type="submit" class="btn btn-primary" style="width: 100%;">
+                Save <%= track.name %> Settings
+              </button>
+            </form>
+          </div>
+        <% } %>
+      </div>
+
+      <!-- Recent Fetch Logs -->
+      <div class="card">
+        <h2 style="margin: 0 0 12px; font-size: 18px;">Recent Cron / Fetch Logs</h2>
+        <% if (!logs.length) { %>
+          <p style="color: var(--text-muted); margin: 0;">Abhi tak koi fetch run nahi hua hai.</p>
+        <% } else { %>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Trigger</th>
+                  <th>Status</th>
+                  <th>Tracks</th>
+                  <th>Found</th>
+                  <th>New Saved</th>
+                  <th>Emails</th>
+                  <th>Phones</th>
+                  <th>Duration</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% for (const log of logs) { %>
+                  <tr>
+                    <td class="mono"><%= new Date(log.createdAt).toLocaleString('en-IN') %></td>
+                    <td><%= log.triggeredBy %></td>
+                    <td>
+                      <span class="badge <%= log.status === 'success' ? 'badge-success' : log.status === 'partial' ? 'badge-java' : 'badge-danger' %>">
+                        <%= log.status %>
+                      </span>
+                    </td>
+                    <td><%= (log.tracksProcessed || []).join(', ') %></td>
+                    <td><%= log.totalFound %></td>
+                    <td><strong><%= log.newSaved %></strong></td>
+                    <td><%= log.emailsExtracted %></td>
+                    <td><%= log.phonesExtracted %></td>
+                    <td class="mono"><%= log.durationMs %> ms</td>
+                  </tr>
+                <% } %>
+              </tbody>
+            </table>
+          </div>
+        <% } %>
+      </div>
+    </div>
+  </main>
+</div>
+
+<%- include('partials/footer') %>

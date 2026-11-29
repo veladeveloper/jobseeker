@@ -1,0 +1,98 @@
+<%- include('partials/head', { title: 'Upload Resume' }) %>
+
+<div class="app-shell">
+  <%- include('partials/sidebar', { activePage, stats, currentUser }) %>
+
+  <main class="main-area">
+    <header class="mobile-topbar">
+      <div style="font-weight: 800;">JobHunter</div>
+      <button type="button" class="btn btn-sm btn-ghost-dark" id="mobileMenuBtn">Menu</button>
+    </header>
+
+    <div class="page-content">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Upload Resume (PDF)</h1>
+          <p class="page-subtitle">
+            Dono tracks (PHP/Laravel aur Java) ka apna Resume seedha MongoDB mein save hota hai — Render restart par bhi delete nahi hoga.
+          </p>
+        </div>
+      </div>
+
+      <% if (notice) { %>
+        <div class="alert alert-success"><%= notice %></div>
+      <% } %>
+      <% if (error) { %>
+        <div class="alert alert-danger"><%= error %></div>
+      <% } %>
+
+      <div class="grid-2">
+        <% for (const track of tracks) { %>
+          <div class="card">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+              <div>
+                <span class="badge <%= track.slug === 'laravel' ? 'badge-laravel' : 'badge-java' %>">
+                  <%= track.name %>
+                </span>
+                <h2 style="margin: 8px 0 2px; font-size: 18px;"><%= track.name %> Resume</h2>
+                <div style="font-size: 13px; color: var(--text-muted);"><%= track.subtitle %></div>
+              </div>
+
+              <% if (track.resume && track.resume.filename) { %>
+                <span class="badge badge-success">Uploaded</span>
+              <% } else { %>
+                <span class="badge badge-danger">Missing</span>
+              <% } %>
+            </div>
+
+            <% if (track.resume && track.resume.filename) { %>
+              <div class="card" style="background: var(--surface-subtle); padding: 14px; margin-bottom: 14px;">
+                <div style="font-weight: 700; font-size: 14px;"><%= track.resume.filename %></div>
+                <div style="font-size: 12.5px; color: var(--text-muted); margin-top: 4px;">
+                  Size: <%= Math.round((track.resume.size || 0) / 1024) %> KB
+                  <% if (track.resume.uploadedAt) { %>
+                    &middot; Uploaded: <%= new Date(track.resume.uploadedAt).toLocaleString('en-IN') %>
+                  <% } %>
+                </div>
+                <div style="margin-top: 10px;">
+                  <a
+                    href="/resumes/<%= track.slug %>/download"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn btn-sm btn-outline"
+                  >
+                    Preview / Download PDF
+                  </a>
+                </div>
+              </div>
+            <% } else { %>
+              <div class="alert alert-warning">
+                Abhi tak <strong><%= track.name %></strong> ka resume upload nahi hai. 1-Click Approve email bhejne se pehle PDF upload karein.
+              </div>
+            <% } %>
+
+            <form method="POST" action="/resumes/<%= track.slug %>" enctype="multipart/form-data">
+              <div class="form-group">
+                <label class="form-label" for="resume-<%= track.slug %>">Select PDF File (Max 5 MB)</label>
+                <input
+                  id="resume-<%= track.slug %>"
+                  type="file"
+                  name="resumeFile"
+                  accept="application/pdf,.pdf"
+                  class="form-control"
+                  required
+                />
+              </div>
+
+              <button type="submit" class="btn btn-primary" style="width: 100%;">
+                <%= (track.resume && track.resume.filename) ? 'Replace Resume in MongoDB' : 'Upload Resume to MongoDB' %>
+              </button>
+            </form>
+          </div>
+        <% } %>
+      </div>
+    </div>
+  </main>
+</div>
+
+<%- include('partials/footer') %>

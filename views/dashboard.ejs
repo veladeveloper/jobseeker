@@ -1,0 +1,435 @@
+<%- include('partials/head', { title: 'Dashboard' }) %>
+
+<div class="app-shell">
+  <%- include('partials/sidebar', { activePage, stats, currentUser }) %>
+
+  <main class="main-area">
+    <header class="mobile-topbar">
+      <div style="font-weight: 800;">JobHunter</div>
+      <button type="button" class="btn btn-sm btn-ghost-dark" id="mobileMenuBtn">Menu</button>
+    </header>
+
+    <div class="page-content">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">
+            <% if (trackFilter === 'laravel') { %>
+              PHP / Laravel Hiring Queue
+            <% } else if (trackFilter === 'java') { %>
+              Java Developer Hiring Queue
+            <% } else { %>
+              LinkedIn Jobs Dashboard
+            <% } %>
+          </h1>
+          <p class="page-subtitle">
+            Daily cron se aayi LinkedIn posts yahan review karo aur 1-Click mein Approve &amp; Send karo.
+          </p>
+        </div>
+
+        <div class="header-actions">
+          <button
+            type="button"
+            class="btn btn-primary"
+            data-fetch-now="true"
+            data-track="<%= trackFilter %>"
+          >
+            Fetch LinkedIn Now
+          </button>
+          <button type="button" class="btn btn-outline" data-open-modal="manualPostModal">
+            + Add Post Manually
+          </button>
+        </div>
+      </div>
+
+      <% if (flashNotice) { %>
+        <div class="alert alert-success"><%= flashNotice %></div>
+      <% } %>
+      <% if (flashError) { %>
+        <div class="alert alert-danger"><%= flashError %></div>
+      <% } %>
+
+      <% if (!mailStatus.configured) { %>
+        <div class="alert alert-warning">
+          <strong>Email Sender Pending (<%= mailStatus.label %>):</strong>
+          Abhi auto-send ke liye <code>EMAIL_PROVIDER</code> set nahi hai (ya credentials missing hain).
+          Tab tak har card par <strong>Gmail Web</strong> button se 1 click mein mail open karke <strong>Mark Sent</strong> kar sakte ho, ya <code>.env</code> mein Gmail API / Brevo set karo.
+        </div>
+      <% } %>
+
+      <!-- Stats Row -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Total Posts</div>
+          <div class="stat-value"><%= stats.totals.total %></div>
+          <div class="stat-hint">MongoDB mein saved</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Pending Approval</div>
+          <div class="stat-value" style="color: var(--primary);"><%= stats.totals.pending %></div>
+          <div class="stat-hint">Review ke liye ready</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Approved &amp; Sent</div>
+          <div class="stat-value" style="color: var(--success);"><%= stats.totals.sent %></div>
+          <div class="stat-hint">Applications bheji gayi</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Emails Extracted</div>
+          <div class="stat-value"><%= stats.totals.emails %></div>
+          <div class="stat-hint">Direct HR Gmail / Email</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Phones Extracted</div>
+          <div class="stat-value"><%= stats.totals.phones %></div>
+          <div class="stat-hint">HR / WhatsApp numbers</div>
+        </div>
+      </div>
+
+      <!-- Track Breakdown + Last Cron -->
+      <div class="track-summary-bar">
+        <div class="track-summary-card">
+          <div>
+            <span class="badge badge-laravel">PHP / Laravel</span>
+            <div style="margin-top: 6px; font-size: 13px; color: var(--text-muted);">
+              Pending: <strong><%= stats.byTrack.laravel.pending %></strong> &middot;
+              Sent: <strong><%= stats.byTrack.laravel.sent %></strong> &middot;
+              Emails: <strong><%= stats.byTrack.laravel.emails %></strong>
+            </div>
+          </div>
+          <% if (stats.trackMeta.laravel && stats.trackMeta.laravel.hasResume) { %>
+            <span class="badge badge-success">Resume PDF Ready</span>
+          <% } else { %>
+            <a href="/resumes" class="badge badge-danger">Upload Resume &rarr;</a>
+          <% } %>
+        </div>
+
+        <div class="track-summary-card">
+          <div>
+            <span class="badge badge-java">Java Developer</span>
+            <div style="margin-top: 6px; font-size: 13px; color: var(--text-muted);">
+              Pending: <strong><%= stats.byTrack.java.pending %></strong> &middot;
+              Sent: <strong><%= stats.byTrack.java.sent %></strong> &middot;
+              Emails: <strong><%= stats.byTrack.java.emails %></strong>
+            </div>
+          </div>
+          <% if (stats.trackMeta.java && stats.trackMeta.java.hasResume) { %>
+            <span class="badge badge-success">Resume PDF Ready</span>
+          <% } else { %>
+            <a href="/resumes" class="badge badge-danger">Upload Resume &rarr;</a>
+          <% } %>
+        </div>
+      </div>
+
+      <% if (stats.lastFetch) { %>
+        <div class="alert alert-info" style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+          <span>
+            <strong>Last Fetch (<%= stats.lastFetch.triggeredBy.toUpperCase() %>):</strong>
+            Found <strong><%= stats.lastFetch.totalFound %></strong>,
+            New Saved <strong><%= stats.lastFetch.newSaved %></strong>,
+            Duplicates Skipped <strong><%= stats.lastFetch.duplicatesSkipped %></strong>
+          </span>
+          <span class="mono"><%= new Date(stats.lastFetch.createdAt).toLocaleString('en-IN') %></span>
+        </div>
+      <% } %>
+
+      <!-- Filter Toolbar -->
+      <div class="toolbar">
+        <div class="pill-group">
+          <a href="/?track=all&status=<%= statusFilter %>&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= trackFilter === 'all' ? 'is-active' : '' %>">All Tracks</a>
+          <a href="/?track=laravel&status=<%= statusFilter %>&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= trackFilter === 'laravel' ? 'is-active' : '' %>">PHP / Laravel</a>
+          <a href="/?track=java&status=<%= statusFilter %>&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= trackFilter === 'java' ? 'is-active' : '' %>">Java</a>
+        </div>
+
+        <div class="pill-group">
+          <a href="/?track=<%= trackFilter %>&status=pending&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= statusFilter === 'pending' ? 'is-active' : '' %>">Pending (<%= trackFilter === 'all' ? stats.totals.pending : (stats.byTrack[trackFilter]?.pending || 0) %>)</a>
+          <a href="/?track=<%= trackFilter %>&status=sent&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= statusFilter === 'sent' ? 'is-active' : '' %>">Sent (<%= trackFilter === 'all' ? stats.totals.sent : (stats.byTrack[trackFilter]?.sent || 0) %>)</a>
+          <a href="/?track=<%= trackFilter %>&status=rejected&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= statusFilter === 'rejected' ? 'is-active' : '' %>">Skipped</a>
+          <a href="/?track=<%= trackFilter %>&status=all&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= statusFilter === 'all' ? 'is-active' : '' %>">All</a>
+        </div>
+
+        <form method="GET" action="/" class="search-form">
+          <input type="hidden" name="track" value="<%= trackFilter %>" />
+          <input type="hidden" name="status" value="<%= statusFilter %>" />
+          <input
+            type="text"
+            name="q"
+            class="form-control"
+            placeholder="Search email, phone, title..."
+            value="<%= searchQ %>"
+          />
+          <button type="submit" class="btn btn-outline">Search</button>
+        </form>
+      </div>
+
+      <!-- Job Cards -->
+      <% if (!jobs.length) { %>
+        <div class="empty-state">
+          <h3 style="margin: 0 0 8px; color: var(--text);">Koi job post nahi mili</h3>
+          <p style="margin: 0 0 16px;">
+            Upar <strong>"Fetch LinkedIn Now"</strong> button click karein ya <strong>"+ Add Post Manually"</strong> se test post add karein.
+          </p>
+        </div>
+      <% } else { %>
+        <div class="job-list">
+          <% for (const job of jobs) { %>
+            <article class="job-card" id="job-card-<%= job._id %>">
+              <div class="job-card-top">
+                <div class="job-badges">
+                  <span class="badge <%= job.track === 'laravel' ? 'badge-laravel' : 'badge-java' %>">
+                    <%= job.track === 'laravel' ? 'PHP / Laravel' : 'Java' %>
+                  </span>
+                  <span class="badge badge-linkedin"><%= job.source.toUpperCase() %></span>
+                  <% if (job.experienceHint) { %>
+                    <span class="badge badge-neutral"><%= job.experienceHint %></span>
+                  <% } %>
+                  <% if (job.postedAtText) { %>
+                    <span class="badge badge-neutral"><%= job.postedAtText %></span>
+                  <% } %>
+                  <% if (job.status === 'sent') { %>
+                    <span class="badge badge-success">Sent (<%= job.emailProvider || 'sent' %>)</span>
+                  <% } else if (job.status === 'rejected') { %>
+                    <span class="badge badge-danger">Skipped</span>
+                  <% } %>
+                </div>
+
+                <a
+                  href="<%= job.postUrl %>"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-sm btn-outline"
+                >
+                  Open LinkedIn Post &#8599;
+                </a>
+              </div>
+
+              <h2 class="job-title"><%= job.title %></h2>
+
+              <% if (job.snippet) { %>
+                <p class="job-snippet"><%= job.snippet %></p>
+              <% } %>
+
+              <div class="contact-grid">
+                <div class="contact-box">
+                  <label class="form-label" for="email-<%= job._id %>">HR Email (Editable)</label>
+                  <div class="input-action-row">
+                    <input
+                      id="email-<%= job._id %>"
+                      type="email"
+                      class="form-control mono"
+                      value="<%= job.primaryEmail %>"
+                      placeholder="Email missing — post khol kar paste karein"
+                    />
+                    <button type="button" class="btn btn-sm btn-outline" data-copy-target="email-<%= job._id %>">
+                      Copy
+                    </button>
+                  </div>
+                  <% if (job.emails && job.emails.length > 1) { %>
+                    <div class="chip-row">
+                      <% for (const altEmail of job.emails) { %>
+                        <button
+                          type="button"
+                          class="chip-btn mono"
+                          data-fill-input="email-<%= job._id %>"
+                          data-fill-value="<%= altEmail %>"
+                        >
+                          <%= altEmail %>
+                        </button>
+                      <% } %>
+                    </div>
+                  <% } %>
+                </div>
+
+                <div class="contact-box">
+                  <label class="form-label" for="phone-<%= job._id %>">Phone Number (Extracted)</label>
+                  <div class="input-action-row">
+                    <input
+                      id="phone-<%= job._id %>"
+                      type="text"
+                      class="form-control mono"
+                      value="<%= job.primaryPhone %>"
+                      placeholder="No phone in snippet"
+                    />
+                    <button type="button" class="btn btn-sm btn-outline" data-copy-target="phone-<%= job._id %>">
+                      Copy
+                    </button>
+                  </div>
+                  <% if (job.phones && job.phones.length > 1) { %>
+                    <div class="chip-row">
+                      <% for (const altPhone of job.phones) { %>
+                        <button
+                          type="button"
+                          class="chip-btn mono"
+                          data-fill-input="phone-<%= job._id %>"
+                          data-fill-value="<%= altPhone %>"
+                        >
+                          <%= altPhone %>
+                        </button>
+                      <% } %>
+                    </div>
+                  <% } %>
+                </div>
+              </div>
+
+              <% if (job.lastError) { %>
+                <div class="alert alert-danger" style="padding: 8px 12px; margin-bottom: 10px;">
+                  <strong>Last Error:</strong> <%= job.lastError %>
+                </div>
+              <% } %>
+
+              <div class="alert alert-warning mail-fallback-hint" hidden style="padding: 8px 12px; margin-bottom: 10px;">
+                Auto-send API set nahi hai — niche <strong>Gmail Web</strong> par click karke send karo aur phir <strong>Mark Sent</strong> daba do.
+              </div>
+
+              <div class="job-actions">
+                <div class="job-actions-left">
+                  <% if (job.status === 'pending') { %>
+                    <button
+                      type="button"
+                      class="btn btn-success"
+                      data-job-action="approve"
+                      data-job-id="<%= job._id %>"
+                    >
+                      ✓ Approve &amp; Send Email
+                    </button>
+
+                    <a
+                      href="<%= job.gmailComposeUrl %>"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn-outline"
+                    >
+                      Gmail Web
+                    </a>
+
+                    <button
+                      type="button"
+                      class="btn btn-outline"
+                      data-job-action="mark-sent"
+                      data-job-id="<%= job._id %>"
+                    >
+                      Mark Sent
+                    </button>
+                  <% } else { %>
+                    <button
+                      type="button"
+                      class="btn btn-outline"
+                      data-job-action="restore"
+                      data-job-id="<%= job._id %>"
+                    >
+                      Move to Pending
+                    </button>
+                  <% } %>
+
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline"
+                    data-job-action="save-contact"
+                    data-job-id="<%= job._id %>"
+                  >
+                    Save Contact
+                  </button>
+                </div>
+
+                <div class="job-actions-right">
+                  <% if (job.status === 'pending') { %>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-danger-outline"
+                      data-job-action="reject"
+                      data-job-id="<%= job._id %>"
+                    >
+                      Skip
+                    </button>
+                  <% } %>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-danger-outline"
+                    data-job-action="delete"
+                    data-job-id="<%= job._id %>"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </article>
+          <% } %>
+        </div>
+
+        <% if (pagination.totalPages > 1) { %>
+          <div style="display: flex; justify-content: center; gap: 10px; margin-top: 20px;">
+            <% if (pagination.page > 1) { %>
+              <a
+                class="btn btn-outline"
+                href="/?track=<%= trackFilter %>&status=<%= statusFilter %>&q=<%= encodeURIComponent(searchQ) %>&page=<%= pagination.page - 1 %>"
+              >
+                &larr; Previous
+              </a>
+            <% } %>
+            <span class="btn btn-outline" style="cursor: default;">
+              Page <%= pagination.page %> of <%= pagination.totalPages %>
+            </span>
+            <% if (pagination.page < pagination.totalPages) { %>
+              <a
+                class="btn btn-outline"
+                href="/?track=<%= trackFilter %>&status=<%= statusFilter %>&q=<%= encodeURIComponent(searchQ) %>&page=<%= pagination.page + 1 %>"
+              >
+                Next &rarr;
+              </a>
+            <% } %>
+          </div>
+        <% } %>
+      <% } %>
+    </div>
+  </main>
+</div>
+
+<!-- Manual Add Post Modal -->
+<dialog id="manualPostModal" class="modal">
+  <div class="modal-header">
+    <strong style="font-size: 16px;">Add LinkedIn Post Manually</strong>
+    <button type="button" class="btn btn-sm btn-outline" data-close-modal="true">Close</button>
+  </div>
+  <div class="modal-body">
+    <form method="POST" action="/jobs/manual">
+      <div class="form-group">
+        <label class="form-label" for="manualTrack">Track</label>
+        <select name="track" id="manualTrack" class="form-control">
+          <option value="laravel" <%= trackFilter === 'laravel' ? 'selected' : '' %>>PHP / Laravel</option>
+          <option value="java" <%= trackFilter === 'java' ? 'selected' : '' %>>Java Developer</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="manualTitle">Post Title / Company</label>
+        <input type="text" name="title" id="manualTitle" class="form-control" placeholder="Hiring PHP Laravel Developer (2-4 yrs)" required />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="manualUrl">LinkedIn Post URL (Optional)</label>
+        <input type="url" name="postUrl" id="manualUrl" class="form-control" placeholder="https://www.linkedin.com/posts/..." />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="manualSnippet">Post Text (Email &amp; Phone auto-extract honge)</label>
+        <textarea name="snippet" id="manualSnippet" class="form-control" rows="4" placeholder="Paste LinkedIn post description here..."></textarea>
+      </div>
+
+      <div class="grid-2" style="gap: 10px;">
+        <div class="form-group">
+          <label class="form-label" for="manualEmail">Override Email (Optional)</label>
+          <input type="email" name="primaryEmail" id="manualEmail" class="form-control" placeholder="hr@gmail.com" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="manualPhone">Override Phone (Optional)</label>
+          <input type="text" name="primaryPhone" id="manualPhone" class="form-control" placeholder="+91 98765 43210" />
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary" style="width: 100%;">
+        Extract Contacts &amp; Save to MongoDB
+      </button>
+    </form>
+  </div>
+</dialog>
+
+<%- include('partials/footer') %>

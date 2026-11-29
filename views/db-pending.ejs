@@ -1,0 +1,45 @@
+<%- include('partials/head', { title: 'MongoDB Setup Required' }) %>
+
+<div class="auth-page">
+  <div class="auth-card auth-card--wide">
+    <div class="auth-brand">
+      <span class="brand-mark">JH</span>
+      <div>
+        <div style="font-weight: 800; font-size: 18px;">JobHunter — Database Pending</div>
+        <div style="font-size: 12.5px; color: var(--text-muted);">MongoDB Atlas Connection Required</div>
+      </div>
+    </div>
+
+    <h1 class="auth-title">MongoDB Connect Karna Baaki Hai</h1>
+    <p class="auth-subtitle">
+      Server chal raha hai, lekin login credentials, job posts, aur resumes MongoDB mein store honge.
+    </p>
+
+    <% if (!dbState.uriConfigured) { %>
+      <div class="alert alert-warning">
+        <strong>Status:</strong> <code>MONGODB_URI</code> abhi <code>.env</code> / Render Environment Variables mein set nahi hai.
+      </div>
+    <% } else { %>
+      <div class="alert alert-danger">
+        <strong>Connection Error:</strong> <%= dbState.lastError %>
+      </div>
+    <% } %>
+
+    <div class="card" style="background: var(--surface-subtle); margin-bottom: 18px;">
+      <div style="font-weight: 700; margin-bottom: 8px;">MongoDB Atlas Setup Steps:</div>
+      <ol style="margin: 0; padding-left: 18px; font-size: 14px; color: #334155;">
+        <li style="margin-bottom: 6px;">MongoDB Atlas par <strong>M0 Free Cluster (512 MB)</strong> create karo.</li>
+        <li style="margin-bottom: 6px;"><strong>Database Access</strong> mein ek user + password banao.</li>
+        <li style="margin-bottom: 6px;"><strong>Network Access</strong> mein <code>0.0.0.0/0</code> allow karo (Render ke liye zaroori hai).</li>
+        <li style="margin-bottom: 6px;">Connection String copy karke <code>.env</code> mein <code>MONGODB_URI=...</code> paste karo aur server restart / reload karo.</li>
+      </ol>
+    </div>
+
+    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+      <a href="/" class="btn btn-primary">Retry Connection</a>
+      <a href="/api/health" class="btn btn-outline" target="_blank" rel="noopener noreferrer">Check /api/health</a>
+    </div>
+  </div>
+</div>
+
+<%- include('partials/footer') %>

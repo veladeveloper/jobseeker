@@ -1,0 +1,86 @@
+<%
+  const totals = (stats && stats.totals) || { pending: 0, sent: 0, total: 0 };
+  const byTrack = (stats && stats.byTrack) || { laravel: { pending: 0 }, java: { pending: 0 } };
+  const trackMeta = (stats && stats.trackMeta) || {};
+  const hasLaravelResume = Boolean(trackMeta.laravel && trackMeta.laravel.hasResume);
+  const hasJavaResume = Boolean(trackMeta.java && trackMeta.java.hasResume);
+  const resumeCount = (hasLaravelResume ? 1 : 0) + (hasJavaResume ? 1 : 0);
+%>
+<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <span class="brand-mark">JH</span>
+    <div>
+      <div class="sidebar-brand-title">JobHunter</div>
+      <div class="sidebar-brand-sub">LinkedIn 1-Click Apply</div>
+    </div>
+  </div>
+
+  <div class="sidebar-section-label">Overview &amp; Tracks</div>
+  <nav class="sidebar-nav">
+    <a href="/" class="nav-link <%= activePage === 'dashboard' ? 'is-active' : '' %>">
+      <span class="nav-link-left">
+        <span>📊</span>
+        <span>Dashboard</span>
+      </span>
+      <span class="nav-pill"><%= totals.pending %></span>
+    </a>
+
+    <a href="/?track=laravel&status=pending" class="nav-link <%= activePage === 'laravel' ? 'is-active' : '' %>">
+      <span class="nav-link-left">
+        <span>🐘</span>
+        <span>PHP / Laravel</span>
+      </span>
+      <span class="nav-pill"><%= (byTrack.laravel && byTrack.laravel.pending) || 0 %></span>
+    </a>
+
+    <a href="/?track=java&status=pending" class="nav-link <%= activePage === 'java' ? 'is-active' : '' %>">
+      <span class="nav-link-left">
+        <span>☕</span>
+        <span>Java Developer</span>
+      </span>
+      <span class="nav-pill"><%= (byTrack.java && byTrack.java.pending) || 0 %></span>
+    </a>
+
+    <a href="/settings" class="nav-link <%= activePage === 'settings' ? 'is-active' : '' %>">
+      <span class="nav-link-left">
+        <span>⚙️</span>
+        <span>Queries &amp; Cron</span>
+      </span>
+    </a>
+  </nav>
+
+  <div class="sidebar-bottom">
+    <div class="sidebar-section-label" style="padding-top: 2px;">Documents &amp; Account</div>
+
+    <a href="/resumes" class="nav-link <%= activePage === 'resumes' ? 'is-active' : '' %>">
+      <span class="nav-link-left">
+        <span>📄</span>
+        <span>Upload Resume</span>
+      </span>
+      <span class="nav-pill <%= resumeCount === 2 ? 'nav-pill--ok' : 'nav-pill--warn' %>">
+        <%= resumeCount %>/2
+      </span>
+    </a>
+
+    <a href="/account" class="nav-link <%= activePage === 'account' ? 'is-active' : '' %>">
+      <span class="nav-link-left">
+        <span>🔐</span>
+        <span>Account &amp; Password</span>
+      </span>
+    </a>
+
+    <% if (currentUser) { %>
+      <div class="sidebar-user">
+        <div>
+          <div class="sidebar-user-name"><%= currentUser.username %></div>
+          <div class="sidebar-user-role">MongoDB Admin</div>
+        </div>
+        <form method="POST" action="/logout" style="margin: 0;">
+          <button type="submit" class="btn btn-sm btn-ghost-dark">Logout</button>
+        </form>
+      </div>
+    <% } %>
+  </div>
+</aside>
