@@ -48,6 +48,7 @@ router.get('/', requireDb, requireAuth, async (req, res, next) => {
     const statusFilter = ['pending', 'sent', 'rejected', 'all'].includes(req.query.status)
       ? req.query.status
       : 'pending';
+    const onlyEmail = req.query.onlyEmail === '1';
     const searchQ = String(req.query.q || '').trim();
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
     const limit = 20;
@@ -55,10 +56,15 @@ router.get('/', requireDb, requireAuth, async (req, res, next) => {
     const mongoQuery = {};
     if (trackFilter !== 'all') mongoQuery.track = trackFilter;
     if (statusFilter !== 'all') mongoQuery.status = statusFilter;
+    if (onlyEmail) {
+      mongoQuery.primaryEmail = { $nin: ['', null] };
+    }
     if (searchQ) {
       const regex = new RegExp(escapeRegex(searchQ), 'i');
       mongoQuery.$or = [
         { title: regex },
+        { authorName: regex },
+        { fullText: regex },
         { snippet: regex },
         { primaryEmail: regex },
         { primaryPhone: regex },
@@ -105,6 +111,7 @@ router.get('/', requireDb, requireAuth, async (req, res, next) => {
       stats,
       trackFilter,
       statusFilter,
+      onlyEmail,
       searchQ,
       jobs: jobsWithCompose,
       trackTemplates,
@@ -154,6 +161,7 @@ router.post('/jobs/manual', requireDb, requireAuth, async (req, res, next) => {
       title,
       postUrl,
       snippet,
+      fullText: snippet,
       postedAtText: 'Added manually',
       searchQuery: 'Manual entry',
       emails,

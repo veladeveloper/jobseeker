@@ -35,6 +35,13 @@
           >
             Fetch LinkedIn Now
           </button>
+          <button
+            type="button"
+            class="btn btn-outline"
+            data-enrich-now="true"
+          >
+            Sync Full Posts
+          </button>
           <button type="button" class="btn btn-outline" data-open-modal="manualPostModal">
             + Add Post Manually
           </button>
@@ -133,28 +140,36 @@
       <% } %>
 
       <!-- Filter Toolbar -->
+      <% const emailSuffix = onlyEmail ? '&onlyEmail=1' : ''; %>
       <div class="toolbar">
         <div class="pill-group">
-          <a href="/?track=all&status=<%= statusFilter %>&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= trackFilter === 'all' ? 'is-active' : '' %>">All Tracks</a>
-          <a href="/?track=laravel&status=<%= statusFilter %>&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= trackFilter === 'laravel' ? 'is-active' : '' %>">PHP / Laravel</a>
-          <a href="/?track=java&status=<%= statusFilter %>&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= trackFilter === 'java' ? 'is-active' : '' %>">Java</a>
+          <a href="/?track=all&status=<%= statusFilter %><%= emailSuffix %>&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= trackFilter === 'all' ? 'is-active' : '' %>">All Tracks</a>
+          <a href="/?track=laravel&status=<%= statusFilter %><%= emailSuffix %>&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= trackFilter === 'laravel' ? 'is-active' : '' %>">PHP / Laravel</a>
+          <a href="/?track=java&status=<%= statusFilter %><%= emailSuffix %>&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= trackFilter === 'java' ? 'is-active' : '' %>">Java</a>
         </div>
 
         <div class="pill-group">
-          <a href="/?track=<%= trackFilter %>&status=pending&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= statusFilter === 'pending' ? 'is-active' : '' %>">Pending (<%= trackFilter === 'all' ? stats.totals.pending : (stats.byTrack[trackFilter]?.pending || 0) %>)</a>
-          <a href="/?track=<%= trackFilter %>&status=sent&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= statusFilter === 'sent' ? 'is-active' : '' %>">Sent (<%= trackFilter === 'all' ? stats.totals.sent : (stats.byTrack[trackFilter]?.sent || 0) %>)</a>
-          <a href="/?track=<%= trackFilter %>&status=rejected&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= statusFilter === 'rejected' ? 'is-active' : '' %>">Skipped</a>
-          <a href="/?track=<%= trackFilter %>&status=all&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= statusFilter === 'all' ? 'is-active' : '' %>">All</a>
+          <a href="/?track=<%= trackFilter %>&status=pending<%= emailSuffix %>&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= statusFilter === 'pending' ? 'is-active' : '' %>">Pending (<%= trackFilter === 'all' ? stats.totals.pending : (stats.byTrack[trackFilter]?.pending || 0) %>)</a>
+          <a href="/?track=<%= trackFilter %>&status=sent<%= emailSuffix %>&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= statusFilter === 'sent' ? 'is-active' : '' %>">Sent (<%= trackFilter === 'all' ? stats.totals.sent : (stats.byTrack[trackFilter]?.sent || 0) %>)</a>
+          <a href="/?track=<%= trackFilter %>&status=rejected<%= emailSuffix %>&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= statusFilter === 'rejected' ? 'is-active' : '' %>">Skipped</a>
+          <a href="/?track=<%= trackFilter %>&status=all<%= emailSuffix %>&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= statusFilter === 'all' ? 'is-active' : '' %>">All</a>
+        </div>
+
+        <div class="pill-group">
+          <a href="/?track=<%= trackFilter %>&status=<%= statusFilter %>&onlyEmail=<%= onlyEmail ? '0' : '1' %>&q=<%= encodeURIComponent(searchQ) %>" class="pill-link <%= onlyEmail ? 'is-active' : '' %>">
+            <%= onlyEmail ? '✓ With Email Only' : 'With Email Only' %>
+          </a>
         </div>
 
         <form method="GET" action="/" class="search-form">
           <input type="hidden" name="track" value="<%= trackFilter %>" />
           <input type="hidden" name="status" value="<%= statusFilter %>" />
+          <% if (onlyEmail) { %><input type="hidden" name="onlyEmail" value="1" /><% } %>
           <input
             type="text"
             name="q"
             class="form-control"
-            placeholder="Search email, phone, title..."
+            placeholder="Search email, phone, post..."
             value="<%= searchQ %>"
           />
           <button type="submit" class="btn btn-outline">Search</button>
@@ -179,11 +194,17 @@
                     <%= job.track === 'laravel' ? 'PHP / Laravel' : 'Java' %>
                   </span>
                   <span class="badge badge-linkedin"><%= job.source.toUpperCase() %></span>
+                  <% if (job.authorName) { %>
+                    <span class="badge badge-neutral">By <%= job.authorName %></span>
+                  <% } %>
                   <% if (job.experienceHint) { %>
                     <span class="badge badge-neutral"><%= job.experienceHint %></span>
                   <% } %>
                   <% if (job.postedAtText) { %>
                     <span class="badge badge-neutral"><%= job.postedAtText %></span>
+                  <% } %>
+                  <% if (job.isJobSeeker) { %>
+                    <span class="badge badge-danger">Candidate / OpenToWork</span>
                   <% } %>
                   <% if (job.status === 'sent') { %>
                     <span class="badge badge-success">Sent (<%= job.emailProvider || 'sent' %>)</span>
@@ -204,8 +225,24 @@
 
               <h2 class="job-title"><%= job.title %></h2>
 
-              <% if (job.snippet) { %>
-                <p class="job-snippet"><%= job.snippet %></p>
+              <%
+                const postBody = (job.fullText || job.snippet || '').trim();
+                const isLongPost = postBody.length > 260 || (postBody.match(/\n/g) || []).length >= 4;
+              %>
+              <% if (postBody) { %>
+                <div class="job-post-wrap">
+                  <div class="job-post-body <%= isLongPost ? 'is-collapsed' : '' %>" id="post-body-<%= job._id %>"><%= postBody %></div>
+                  <% if (isLongPost) { %>
+                    <button
+                      type="button"
+                      class="toggle-more-btn"
+                      data-toggle-post="<%= job._id %>"
+                      aria-expanded="false"
+                    >
+                      Show More &#9662;
+                    </button>
+                  <% } %>
+                </div>
               <% } %>
 
               <div class="contact-grid">
@@ -360,7 +397,7 @@
             <% if (pagination.page > 1) { %>
               <a
                 class="btn btn-outline"
-                href="/?track=<%= trackFilter %>&status=<%= statusFilter %>&q=<%= encodeURIComponent(searchQ) %>&page=<%= pagination.page - 1 %>"
+                href="/?track=<%= trackFilter %>&status=<%= statusFilter %><%= emailSuffix %>&q=<%= encodeURIComponent(searchQ) %>&page=<%= pagination.page - 1 %>"
               >
                 &larr; Previous
               </a>
@@ -371,7 +408,7 @@
             <% if (pagination.page < pagination.totalPages) { %>
               <a
                 class="btn btn-outline"
-                href="/?track=<%= trackFilter %>&status=<%= statusFilter %>&q=<%= encodeURIComponent(searchQ) %>&page=<%= pagination.page + 1 %>"
+                href="/?track=<%= trackFilter %>&status=<%= statusFilter %><%= emailSuffix %>&q=<%= encodeURIComponent(searchQ) %>&page=<%= pagination.page + 1 %>"
               >
                 Next &rarr;
               </a>

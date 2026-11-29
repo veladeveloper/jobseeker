@@ -77,6 +77,46 @@
       return;
     }
 
+    // Show More / Show Less toggle on job post body
+    const toggleBtn = e.target.closest('[data-toggle-post]');
+    if (toggleBtn) {
+      const id = toggleBtn.getAttribute('data-toggle-post');
+      const bodyEl = document.getElementById(`post-body-${id}`);
+      if (bodyEl) {
+        const isCollapsed = bodyEl.classList.toggle('is-collapsed');
+        toggleBtn.setAttribute('aria-expanded', String(!isCollapsed));
+        toggleBtn.textContent = isCollapsed ? 'Show More \u25BE' : 'Show Less \u25B4';
+      }
+      return;
+    }
+
+    // Sync Full Posts (enrich existing incomplete DB posts)
+    const enrichBtn = e.target.closest('[data-enrich-now]');
+    if (enrichBtn) {
+      const originalText = enrichBtn.textContent;
+      enrichBtn.disabled = true;
+      enrichBtn.textContent = 'Syncing Full Posts...';
+      try {
+        const res = await fetch('/api/enrich-now', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          showToast(data.message || 'Sync failed.', 'error');
+        } else {
+          showToast(
+            `Synced ${data.updated} posts! Duplicates removed: ${data.duplicatesRemoved}, Emails: ${data.emailsNowPresent}`,
+            'success'
+          );
+          setTimeout(() => window.location.reload(), 900);
+        }
+      } catch (err) {
+        showToast(`Sync error: ${err.message}`, 'error');
+      } finally {
+        enrichBtn.disabled = false;
+        enrichBtn.textContent = originalText;
+      }
+      return;
+    }
+
     // Fetch LinkedIn Now button
     const fetchBtn = e.target.closest('[data-fetch-now]');
     if (fetchBtn) {

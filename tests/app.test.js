@@ -12,20 +12,22 @@ const {
   extractEmails,
   extractPhones,
   extractExperienceHint,
+  detectJobSeekerPost,
   extractPostContacts,
 } = require('../services/extractor');
-const { canonicalizeUrl } = require('../services/serperService');
+const { canonicalizeUrl, parseLinkedInHtml } = require('../services/serperService');
 const { app } = require('../server');
 
 test('extractEmails prioritizes @gmail.com, strips punctuation, and cleans LinkedIn glued domains', () => {
   const text =
-    'Contact careers@company.in or hr.laravel@gmail.com! "ali.aldam93@gmail.com"ali.aldam93@gmail.com" gmail.comnandamath097@gmail.com Ignore noreply@company.in and dev@example.com.';
+    'Contact careers@company.in or hr.laravel@gmail.com! "ali.aldam93@gmail.com"ali.aldam93@gmail.com" gmail.comnandamath097@gmail.com ritika.gupta@mwidm.comritika.gupta@mwidm.com Ignore noreply@company.in and dev@example.com.';
   const emails = extractEmails(text);
   assert.deepEqual(emails, [
     'hr.laravel@gmail.com',
     'ali.aldam93@gmail.com',
     'nandamath097@gmail.com',
     'careers@company.in',
+    'ritika.gupta@mwidm.com',
   ]);
 });
 
@@ -36,11 +38,30 @@ test('extractEmails ranks HR CTA email above LinkedIn commenter email', () => {
   assert.equal(emails[0], 'saniya.s@ellow.io');
 });
 
-test('extractPhones captures Indian numbers and ignores LinkedIn activity IDs and years', () => {
+test('extractPhones captures Indian numbers, bold Unicode digits, and ignores LinkedIn activity IDs', () => {
   const snippet =
-    'Hiring for 2026! Call +91 98765 43210 or WhatsApp 09123456789. Link https://www.linkedin.com/posts/hr_activity-7265432109876543210-abcd';
+    'Hiring for 2026! Call +91 98765 43210 or WhatsApp 09123456789 or 📞 +𝟵𝟭 𝟴𝟳𝟯𝟰𝟴 𝟮𝟴𝟳𝟳𝟮. Link https://www.linkedin.com/posts/hr_activity-7265432109876543210-abcd';
   const phones = extractPhones(snippet);
-  assert.deepEqual(phones, ['+91 98765 43210', '+91 91234 56789']);
+  assert.deepEqual(phones, ['+91 98765 43210', '+91 91234 56789', '+91 87348 28772']);
+});
+
+test('detectJobSeekerPost flags OpenToWork posts but preserves hiring posts', () => {
+  assert.equal(detectJobSeekerPost('OpenToWork', '#OpenToWork | Immediate Joiner PHP Laravel Developer'), true);
+  assert.equal(detectJobSeekerPost('Hiring Laravel Developer', 'We are hiring Laravel Developer (2-4 yrs). Send CV to hr@gmail.com'), false);
+});
+
+test('parseLinkedInHtml extracts SocialMediaPosting articleBody and author', () => {
+  const html = `<html><head><script type="application/ld+json">${JSON.stringify({
+    '@type': 'SocialMediaPosting',
+    '@id': 'https://www.linkedin.com/posts/test-123',
+    headline: 'Hiring Laravel Dev',
+    articleBody: 'Full post body here. Send CV at hr@gmail.com',
+    author: { name: 'Priya HR' },
+    datePublished: '2026-11-28T10:00:00Z',
+  })}</script></head></html>`;
+  const parsed = parseLinkedInHtml(html, 'https://www.linkedin.com/posts/test-123');
+  assert.equal(parsed.authorName, 'Priya HR');
+  assert.ok(parsed.fullText.includes('Full post body here'));
 });
 
 test('extractPostContacts extracts email, phone, experience hint, and source', () => {
@@ -103,8 +124,11 @@ test('all EJS templates compile and render cleanly', async () => {
       track: 'laravel',
       source: 'linkedin',
       title: 'Hiring Laravel Developer',
+      authorName: 'Priya HR',
       postUrl: 'https://www.linkedin.com/posts/test-1',
       snippet: 'Send resume to hr@gmail.com',
+      fullText: 'Line 1\nLine 2\nLine 3\nLine 4\nLine 5 — Full long post text with more than 260 characters '.repeat(5),
+      isJobSeeker: false,
       postedAtText: '2 days ago',
       emails: ['hr@gmail.com'],
       primaryEmail: 'hr@gmail.com',
@@ -128,6 +152,7 @@ test('all EJS templates compile and render cleanly', async () => {
         currentUser: mockUser,
         trackFilter: 'all',
         statusFilter: 'pending',
+        onlyEmail: false,
         searchQ: '',
         jobs: mockJobs,
         trackTemplates: {},

@@ -28,6 +28,20 @@ const jobPostSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    fullText: {
+      type: String,
+      default: '',
+    },
+    authorName: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    isJobSeeker: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
     postedAtText: {
       type: String,
       default: '',

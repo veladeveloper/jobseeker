@@ -1,17 +1,36 @@
 const EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
-const GLUED_DOMAIN_PREFIX_REGEX = /^(?:gmail|yahoo|outlook|hotmail|live|icloud)\.com([a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,})$/i;
-const HR_CTA_BEFORE_REGEX = /(?:send|share|drop|forward|mail|email|submit|apply)[\w\s]{0,30}(?:to|at|on|:)?\s*$/i;
-const CANDIDATE_CONTEXT_REGEX = /(?:#interested|#immediatejoiner|#opentowork|actively looking|you can reach me|my resume|portfolio on request)/i;
+const GLUED_TLD_EMAIL_REGEX =
+  /(\.(?:co\.(?:in|uk|au)|com\.(?:au|pk|br|sg)|com|in|org|net|io|ai|dev|tech|info|biz|co|me|us))(?=[a-zA-Z0-9._%+-]*@)/gi;
+const GLUED_DOMAIN_PREFIX_REGEX =
+  /^(?:gmail|yahoo|outlook|hotmail|live|icloud)\.com([a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,})$/i;
+const HR_CTA_BEFORE_REGEX =
+  /(?:send|share|drop|forward|mail|email|submit|apply|cv|resume)[\w\s]{0,35}(?:to|at|on|:)?\s*$/i;
+const CANDIDATE_CONTEXT_REGEX =
+  /(?:#interested|#immediatejoiner|#opentowork|actively looking|you can reach me|my resume|portfolio on request)/i;
+const JOB_SEEKER_POST_REGEX =
+  /(?:#opentowork\b|my internship search|looking for (?:a )?(?:new )?(?:job|role|opportunity|internship)|seeking (?:a )?(?:job|role|opportunity|internship)|open to (?:new )?opportunities|i am (?:an? )?immediate joiner)/i;
+const HIRING_INTENT_REGEX =
+  /(?:we(?:'re| are)\s+hiring|urgent\s+hiring|hiring\s+for|looking\s+for\s+(?:an?\s+)?(?:experienced|skilled|php|laravel|java|full[\s-]*stack|backend|software)|send\s+your\s+(?:cv|resume)|share\s+(?:your|their)\s+(?:updated\s+)?(?:cv|resume)|interested\s+candidates)/i;
 const URL_REGEX = /https?:\/\/\S+/gi;
-const PHONE_REGEX = /(?<!\d)(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{3,5}\)?[\s.-]?)?\d{3,5}[\s.-]?\d{4,6}(?!\d)/g;
-const EXPERIENCE_REGEX = /\b(\d{1,2}\s*(?:-|to|–)\s*\d{1,2}\s*(?:years?|yrs?)|\d{1,2}\s*\+\s*(?:years?|yrs?)|minimum\s+\d{1,2}\s*(?:years?|yrs?))\b/i;
+const PHONE_REGEX =
+  /(?<!\d)(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{3,5}\)?[\s.-]?)?\d{3,5}[\s.-]?\d{4,6}(?!\d)/g;
+const EXPERIENCE_REGEX =
+  /\b(\d{1,2}\s*(?:-|to|–)\s*\d{1,2}\s*(?:years?|yrs?)|\d{1,2}\s*\+\s*(?:years?|yrs?)|minimum\s+\d{1,2}\s*(?:years?|yrs?))\b/i;
 
 const IGNORED_EMAIL_PREFIXES = ['noreply@', 'no-reply@', 'donotreply@', 'do-not-reply@'];
 const IGNORED_EMAIL_DOMAINS = ['example.com', 'test.com', 'sentry.io', 'wixpress.com', 'linkedin.com'];
 const ASSET_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'];
 
+function normalizeText(text) {
+  return String(text || '').normalize('NFKC');
+}
+
 function stripUrls(text) {
-  return String(text || '').replace(URL_REGEX, ' ');
+  return normalizeText(text).replace(URL_REGEX, ' ');
+}
+
+function separateGluedEmails(text) {
+  return normalizeText(text).replace(GLUED_TLD_EMAIL_REGEX, '$1 ');
 }
 
 function cleanMatchedEmail(raw) {
@@ -24,15 +43,20 @@ function cleanMatchedEmail(raw) {
 }
 
 function scoreEmailInText(email, fullText) {
-  const lowerText = String(fullText || '').toLowerCase();
+  const lowerText = normalizeText(fullText).toLowerCase();
   const idx = lowerText.indexOf(email);
   let score = email.endsWith('@gmail.com') ? 1 : 0;
 
   if (idx === -1) return score;
 
   const before = lowerText.slice(Math.max(0, idx - 65), idx);
-  const around = lowerText.slice(Math.max(0, idx - 80), Math.min(lowerText.length, idx + email.length + 80));
-  const commentBoundary = lowerText.search(/(?:\b\d+\s+comments?\b|like\s*·\s*reply|\d+\s+reactions?)/i);
+  const around = lowerText.slice(
+    Math.max(0, idx - 80),
+    Math.min(lowerText.length, idx + email.length + 80)
+  );
+  const commentBoundary = lowerText.search(
+    /(?:\b\d+\s+comments?\b|like\s*·\s*reply|\d+\s+reactions?)/i
+  );
 
   if (HR_CTA_BEFORE_REGEX.test(before)) {
     score += 5;
@@ -64,7 +88,7 @@ function isUsefulEmail(email) {
 }
 
 function extractEmails(text) {
-  const input = String(text || '');
+  const input = separateGluedEmails(text);
   const matches = input.match(EMAIL_REGEX) || [];
   const seen = new Set();
   const valid = [];
@@ -84,7 +108,7 @@ function extractEmails(text) {
 }
 
 function normalizePhone(rawCandidate) {
-  const trimmed = String(rawCandidate || '').trim();
+  const trimmed = normalizeText(rawCandidate).trim();
   const digits = trimmed.replace(/\D/g, '');
 
   // Reject too-short numbers (years, exp ranges) or too-long IDs (LinkedIn activity IDs)
@@ -145,7 +169,7 @@ function extractPhones(text) {
 }
 
 function extractExperienceHint(text) {
-  const match = String(text || '').match(EXPERIENCE_REGEX);
+  const match = normalizeText(text).match(EXPERIENCE_REGEX);
   return match ? match[1].replace(/\s+/g, ' ').trim() : '';
 }
 
@@ -157,12 +181,22 @@ function detectSource(url) {
   return 'web';
 }
 
+function detectJobSeekerPost(title = '', body = '') {
+  const combined = normalizeText(`${title}\n${body}`);
+  if (!combined.trim()) return false;
+  if (HIRING_INTENT_REGEX.test(combined) && !/#opentowork\b/i.test(combined)) {
+    return false;
+  }
+  return JOB_SEEKER_POST_REGEX.test(combined);
+}
+
 function extractPostContacts({ title = '', snippet = '', url = '' }) {
-  const combined = `${title}\n${snippet}`;
+  const combined = normalizeText(`${title}\n${snippet}`);
   const emails = extractEmails(combined);
   const phones = extractPhones(combined);
   const experienceHint = extractExperienceHint(combined);
   const source = detectSource(url);
+  const isJobSeeker = detectJobSeekerPost(title, snippet);
 
   return {
     source,
@@ -171,13 +205,16 @@ function extractPostContacts({ title = '', snippet = '', url = '' }) {
     phones,
     primaryPhone: phones[0] || '',
     experienceHint,
+    isJobSeeker,
   };
 }
 
 module.exports = {
+  normalizeText,
   extractEmails,
   extractPhones,
   extractExperienceHint,
   detectSource,
+  detectJobSeekerPost,
   extractPostContacts,
 };

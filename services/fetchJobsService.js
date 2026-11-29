@@ -1,10 +1,21 @@
 const Track = require('../models/Track');
 const JobPost = require('../models/JobPost');
 const FetchLog = require('../models/FetchLog');
-const { searchGoogle, tryFetchPublicMetaDescription } = require('./serperService');
-const { extractPostContacts } = require('./extractor');
+const { searchGoogle, fetchLinkedInPostDetails } = require('./serperService');
+const { extractPostContacts, normalizeText } = require('./extractor');
 
 let activeFetchPromise = null;
+const BATCH_SIZE = 4;
+
+async function mapInBatches(items, batchSize, worker) {
+  const results = [];
+  for (let i = 0; i < items.length; i += batchSize) {
+    const chunk = items.slice(i, i + batchSize);
+    const chunkResults = await Promise.all(chunk.map(worker));
+    results.push(...chunkResults);
+  }
+  return results;
+}
 
 async function executeFetch({ triggeredBy = 'manual', trackSlug = 'all' }) {
   const startedAt = Date.now();
@@ -50,35 +61,33 @@ async function executeFetch({ triggeredBy = 'manual', trackSlug = 'all' }) {
       }
 
       summary.totalFound += results.length;
-      let metaChecksForQuery = 0;
 
-      for (const item of results) {
-        if (!item.link) continue;
+      const enrichedItems = await mapInBatches(results, BATCH_SIZE, async (item) => {
+        if (!item.link) return null;
+        const details = await fetchLinkedInPostDetails(item.link);
+        return { item, details };
+      });
 
-        const existingByUrl = await JobPost.exists({ postUrl: item.link });
+      for (const entry of enrichedItems) {
+        if (!entry) continue;
+        const { item, details } = entry;
+        const finalUrl = details.finalUrl || item.link;
+
+        const existingByUrl = await JobPost.exists({ postUrl: finalUrl });
         if (existingByUrl) {
           summary.duplicatesSkipped += 1;
           continue;
         }
 
-        let contacts = extractPostContacts({
-          title: item.title,
-          snippet: item.snippet,
-          url: item.link,
-        });
+        const displayTitle = normalizeText(details.headline || item.title || 'LinkedIn Hiring Post');
+        const fullText = normalizeText(details.fullText || '');
+        const textForExtraction = fullText || normalizeText(item.snippet);
 
-        // Cap public meta lookups per query so cron/manual fetch remains fast
-        if (!contacts.primaryEmail && metaChecksForQuery < 4) {
-          metaChecksForQuery += 1;
-          const metaDesc = await tryFetchPublicMetaDescription(item.link);
-          if (metaDesc) {
-            contacts = extractPostContacts({
-              title: item.title,
-              snippet: `${item.snippet}\n${metaDesc}`,
-              url: item.link,
-            });
-          }
-        }
+        const contacts = extractPostContacts({
+          title: displayTitle,
+          snippet: textForExtraction,
+          url: finalUrl,
+        });
 
         if (contacts.primaryEmail) {
           const existingByEmail = await JobPost.exists({
@@ -94,26 +103,37 @@ async function executeFetch({ triggeredBy = 'manual', trackSlug = 'all' }) {
           }
         }
 
+        const initialStatus = contacts.isJobSeeker ? 'rejected' : 'pending';
+        const initialNotes = contacts.isJobSeeker
+          ? 'Auto-skipped: Candidate / OpenToWork post'
+          : '';
+
         try {
           await JobPost.create({
             track: track.slug,
             source: contacts.source,
-            title: item.title || 'LinkedIn Hiring Post',
-            postUrl: item.link,
-            snippet: item.snippet,
-            postedAtText: item.date,
+            title: displayTitle,
+            postUrl: finalUrl,
+            snippet: normalizeText(item.snippet),
+            fullText,
+            authorName: details.authorName || '',
+            isJobSeeker: contacts.isJobSeeker,
+            postedAtText: item.date || details.publishedAtText || '',
             searchQuery: queryItem.label,
             emails: contacts.emails,
             primaryEmail: contacts.primaryEmail,
             phones: contacts.phones,
             primaryPhone: contacts.primaryPhone,
             experienceHint: contacts.experienceHint,
-            status: 'pending',
+            status: initialStatus,
+            notes: initialNotes,
           });
 
           summary.newSaved += 1;
-          if (contacts.primaryEmail) summary.emailsExtracted += 1;
-          if (contacts.primaryPhone) summary.phonesExtracted += 1;
+          if (!contacts.isJobSeeker) {
+            if (contacts.primaryEmail) summary.emailsExtracted += 1;
+            if (contacts.primaryPhone) summary.phonesExtracted += 1;
+          }
         } catch (err) {
           if (err.code === 11000) {
             summary.duplicatesSkipped += 1;
@@ -142,6 +162,99 @@ async function executeFetch({ triggeredBy = 'manual', trackSlug = 'all' }) {
   return { ...summary, status, durationMs, logId: log._id };
 }
 
+async function enrichExistingPosts({ limit = 60 } = {}) {
+  const candidates = await JobPost.find({
+    $or: [
+      { fullText: { $in: ['', null] } },
+      { postUrl: { $regex: 'google\\.com/goto', $options: 'i' } },
+    ],
+  })
+    .sort({ createdAt: 1 })
+    .limit(limit);
+
+  const summary = {
+    checked: candidates.length,
+    updated: 0,
+    duplicatesRemoved: 0,
+    jobSeekersSkipped: 0,
+    emailsNowPresent: 0,
+    phonesNowPresent: 0,
+  };
+
+  const fetchedPairs = await mapInBatches(candidates, BATCH_SIZE, async (post) => ({
+    post,
+    details: await fetchLinkedInPostDetails(post.postUrl),
+  }));
+
+  for (const { post, details } of fetchedPairs) {
+    const resolvedUrl = details.finalUrl || post.postUrl;
+
+    // Remove duplicate entries that shared different google.com/goto redirect links
+    if (resolvedUrl !== post.postUrl) {
+      const duplicateTarget = await JobPost.findOne({
+        postUrl: resolvedUrl,
+        _id: { $ne: post._id },
+      }).select('_id status');
+
+      if (duplicateTarget) {
+        await JobPost.deleteOne({ _id: post._id });
+        summary.duplicatesRemoved += 1;
+        continue;
+      }
+    }
+
+    const nextTitle = normalizeText(details.headline || post.title);
+    const nextFullText = normalizeText(details.fullText || post.fullText || '');
+    const extractionText = nextFullText || normalizeText(post.snippet);
+
+    const contacts = extractPostContacts({
+      title: nextTitle,
+      snippet: extractionText,
+      url: resolvedUrl,
+    });
+
+    post.postUrl = resolvedUrl;
+    post.source = contacts.source;
+    post.title = nextTitle;
+    if (nextFullText) post.fullText = nextFullText;
+    if (details.authorName) post.authorName = details.authorName;
+    if (!post.postedAtText && details.publishedAtText) {
+      post.postedAtText = details.publishedAtText;
+    }
+
+    post.emails = contacts.emails;
+    post.primaryEmail = contacts.primaryEmail;
+    post.phones = contacts.phones;
+    post.primaryPhone = contacts.primaryPhone;
+    if (contacts.experienceHint) {
+      post.experienceHint = contacts.experienceHint;
+    }
+    post.isJobSeeker = contacts.isJobSeeker;
+
+    if (contacts.isJobSeeker && post.status === 'pending') {
+      post.status = 'rejected';
+      post.notes = post.notes || 'Auto-skipped: Candidate / OpenToWork post';
+      summary.jobSeekersSkipped += 1;
+    }
+
+    try {
+      await post.save();
+      summary.updated += 1;
+      if (post.primaryEmail) summary.emailsNowPresent += 1;
+      if (post.primaryPhone) summary.phonesNowPresent += 1;
+    } catch (err) {
+      if (err.code === 11000) {
+        await JobPost.deleteOne({ _id: post._id });
+        summary.duplicatesRemoved += 1;
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  return summary;
+}
+
 async function runFetch(options = {}) {
   if (activeFetchPromise) {
     return activeFetchPromise;
@@ -154,4 +267,5 @@ async function runFetch(options = {}) {
 
 module.exports = {
   runFetch,
+  enrichExistingPosts,
 };

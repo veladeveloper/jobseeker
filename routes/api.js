@@ -3,7 +3,7 @@ const Track = require('../models/Track');
 const JobPost = require('../models/JobPost');
 const { getDbState } = require('../config/db');
 const { requireDb, requireAuth, requireCronKey } = require('../middleware/auth');
-const { runFetch } = require('../services/fetchJobsService');
+const { runFetch, enrichExistingPosts } = require('../services/fetchJobsService');
 const {
   MailNotConfiguredError,
   getMailProviderStatus,
@@ -63,6 +63,15 @@ router.post('/fetch-now', requireDb, requireAuth, async (req, res, next) => {
       trackSlug: ['laravel', 'java'].includes(trackSlug) ? trackSlug : 'all',
     });
     res.json({ ok: result.status !== 'failed', ...result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/enrich-now', requireDb, requireAuth, async (req, res, next) => {
+  try {
+    const summary = await enrichExistingPosts({ limit: 60 });
+    res.json({ ok: true, ...summary });
   } catch (err) {
     next(err);
   }
